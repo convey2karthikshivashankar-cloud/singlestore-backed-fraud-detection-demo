@@ -23,3 +23,10 @@ export interface Transaction {
   similar_transactions: SimilarTransaction[];
   is_new?: boolean;
 }
+
+// AI Analysis specific types
+export interface AnalyzeTransactionOutput {
+  summary: string;
+  reasoning: string;
+  recommended_action: 'approve' | 'flag' | 'review';
+}

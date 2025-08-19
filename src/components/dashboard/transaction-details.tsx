@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from 'react';
 import {
   Card,
   CardContent,
@@ -25,8 +26,10 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { Transaction, SimilarTransaction } from "@/lib/types";
-import { AlertTriangle, ShieldCheck, FileJson, AlertCircle } from "lucide-react";
+import { AlertTriangle, ShieldCheck, FileJson, AlertCircle, Bot, Sparkles } from "lucide-react";
 import { format } from "date-fns";
+import { analyzeTransaction, AnalyzeTransactionOutput } from '@/ai/flows/analyze-transaction-flow';
+import { Skeleton } from '../ui/skeleton';
 
 interface TransactionDetailsProps {
   transaction: Transaction | null;
@@ -75,6 +78,24 @@ const RiskGauge = ({ score }: { score: number }) => {
 
 
 const TransactionDetails = ({ transaction, onAction }: TransactionDetailsProps) => {
+  const [analysis, setAnalysis] = useState<AnalyzeTransactionOutput | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+
+  const handleAnalyze = async () => {
+    if (!transaction) return;
+    setIsAnalyzing(true);
+    setAnalysis(null);
+    try {
+      const result = await analyzeTransaction(transaction);
+      setAnalysis(result);
+    } catch (error) {
+      console.error("Error analyzing transaction:", error);
+      // Optionally, show a toast notification for the error
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+  
   if (!transaction) {
     return (
       <Card className="h-full flex items-center justify-center">
@@ -108,7 +129,32 @@ const TransactionDetails = ({ transaction, onAction }: TransactionDetailsProps) 
                 </CardContent>
             </Card>
 
-            <Accordion type="single" collapsible>
+            <Accordion type="single" collapsible defaultValue="ai-analysis">
+              <AccordionItem value="ai-analysis">
+                <AccordionTrigger>
+                  <div className="flex items-center gap-2">
+                    <Bot className="w-4 h-4" /> AI Analysis
+                  </div>
+                </AccordionTrigger>
+                <AccordionContent>
+                  {isAnalyzing ? (
+                    <div className="space-y-2 p-2">
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-4 w-full" />
+                      <Skeleton className="h-4 w-1/2" />
+                    </div>
+                  ) : analysis ? (
+                    <div className="space-y-2 text-sm p-2 bg-secondary/30 rounded-md">
+                      <p><span className="font-semibold text-foreground">Summary:</span> {analysis.summary}</p>
+                      <p><span className="font-semibold text-foreground">Reasoning:</span> {analysis.reasoning}</p>
+                    </div>
+                  ) : (
+                    <div className="text-center text-muted-foreground p-4">
+                      <p>Click the button to get an AI-powered analysis of this transaction.</p>
+                    </div>
+                  )}
+                </AccordionContent>
+              </AccordionItem>
               <AccordionItem value="device-info">
                 <AccordionTrigger>
                     <div className="flex items-center gap-2">
@@ -164,6 +210,18 @@ const TransactionDetails = ({ transaction, onAction }: TransactionDetailsProps) 
                 <Badge className="bg-accent/20 text-accent-foreground text-base p-2 px-4 flex items-center gap-2 hover:bg-accent/30"><ShieldCheck className="text-accent" /> Low Risk</Badge>
             )}
             
+            <div className="flex gap-4 w-full">
+              <Button 
+                variant="outline" 
+                className="flex-1" 
+                onClick={handleAnalyze} 
+                disabled={isAnalyzing}
+              >
+                <Sparkles className="w-4 h-4 mr-2" />
+                {isAnalyzing ? 'Analyzing...' : 'Analyze with AI'}
+              </Button>
+            </div>
+
             {risk_score > 0.5 && (
                 <div className="flex gap-4 w-full">
                     <Button variant="destructive" className="flex-1" onClick={() => onAction('flag')}>Flag as Fraud</Button>
