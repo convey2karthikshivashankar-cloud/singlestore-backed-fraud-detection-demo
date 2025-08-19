@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Card,
   CardContent,
@@ -26,7 +26,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { Transaction, SimilarTransaction } from "@/lib/types";
-import { AlertTriangle, ShieldCheck, FileJson, AlertCircle, Bot, Sparkles, CheckCircle, ShieldAlert, Flag } from "lucide-react";
+import { AlertTriangle, ShieldCheck, FileJson, AlertCircle, Bot, CheckCircle, ShieldAlert, Flag } from "lucide-react";
 import { format } from "date-fns";
 import { analyzeTransaction, AnalyzeTransactionOutput } from '@/ai/flows/analyze-transaction-flow';
 import { Skeleton } from '../ui/skeleton';
@@ -112,20 +112,26 @@ const TransactionDetails = ({ transaction, onAction }: TransactionDetailsProps) 
   const [analysis, setAnalysis] = useState<AnalyzeTransactionOutput | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
-  const handleAnalyze = async () => {
-    if (!transaction) return;
-    setIsAnalyzing(true);
-    setAnalysis(null);
-    try {
-      const result = await analyzeTransaction(transaction);
-      setAnalysis(result);
-    } catch (error) {
-      console.error("Error analyzing transaction:", error);
-      // Optionally, show a toast notification for the error
-    } finally {
-      setIsAnalyzing(false);
-    }
-  };
+  useEffect(() => {
+    const analyze = async () => {
+      if (!transaction) {
+        setAnalysis(null);
+        return;
+      }
+      setIsAnalyzing(true);
+      setAnalysis(null);
+      try {
+        const result = await analyzeTransaction(transaction);
+        setAnalysis(result);
+      } catch (error) {
+        console.error("Error analyzing transaction:", error);
+      } finally {
+        setIsAnalyzing(false);
+      }
+    };
+
+    analyze();
+  }, [transaction]);
   
   if (!transaction) {
     return (
@@ -170,6 +176,13 @@ const TransactionDetails = ({ transaction, onAction }: TransactionDetailsProps) 
                 <AccordionContent>
                   {isAnalyzing ? (
                     <div className="space-y-2 p-2">
+                      <p className="text-sm text-muted-foreground flex items-center gap-2">
+                        <svg className="animate-spin h-4 w-4 text-primary" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        Analyzing transaction...
+                      </p>
                       <Skeleton className="h-4 w-3/4" />
                       <Skeleton className="h-4 w-full" />
                       <Skeleton className="h-4 w-1/2" />
@@ -181,7 +194,7 @@ const TransactionDetails = ({ transaction, onAction }: TransactionDetailsProps) 
                     </div>
                   ) : (
                     <div className="text-center text-muted-foreground p-4">
-                      <p>Click the button to get an AI-powered analysis of this transaction.</p>
+                      <p>No analysis available for this transaction.</p>
                     </div>
                   )}
                 </AccordionContent>
@@ -231,44 +244,26 @@ const TransactionDetails = ({ transaction, onAction }: TransactionDetailsProps) 
         </ScrollArea>
         <div className="flex flex-col items-center justify-center gap-6 p-6 bg-secondary/30 rounded-lg">
             <RiskGauge score={risk_score} />
-            {analysis ? (
+            {isAnalyzing ? (
+                 <Badge variant="secondary" className="text-base p-2 px-4 flex items-center gap-2"><Bot className="animate-pulse" /> Awaiting Analysis...</Badge>
+            ) : analysis ? (
               <ActionBadge action={analysis.recommended_action} />
             ) : (
-              <>
-                {risk_score > 0.8 && (
-                    <Badge variant="destructive" className="text-base p-2 px-4 flex items-center gap-2"><AlertTriangle/> Potential Fraud Detected</Badge>
-                )}
-                 {risk_score > 0.5 && risk_score <= 0.8 && (
-                    <Badge variant="secondary" className="text-base p-2 px-4 flex items-center gap-2"><AlertTriangle className="text-yellow-500"/> Medium Risk</Badge>
-                )}
-                 {risk_score <= 0.5 && (
-                    <Badge className="bg-accent/20 text-accent-foreground text-base p-2 px-4 flex items-center gap-2 hover:bg-accent/30"><ShieldCheck className="text-accent" /> Low Risk</Badge>
-                )}
-              </>
+                <Badge variant="secondary" className="text-base p-2 px-4 flex items-center gap-2"><AlertCircle/> Analysis Unavailable</Badge>
             )}
 
-            <div className="flex gap-4 w-full">
-              <Button 
-                variant="outline" 
-                className="flex-1" 
-                onClick={handleAnalyze} 
-                disabled={isAnalyzing}
-              >
-                <Sparkles className="w-4 h-4 mr-2" />
-                {isAnalyzing ? 'Analyzing...' : 'Analyze with AI'}
-              </Button>
+            <div className="flex flex-col gap-4 w-full mt-auto">
+              {analysis?.recommended_action === 'flag' && (
+                <Button variant="destructive" className="w-full" onClick={() => onAction('flag')}>
+                  <Flag className="mr-2 h-4 w-4" /> Flag as Fraud
+                </Button>
+              )}
+              {analysis?.recommended_action === 'approve' && (
+                <Button variant="outline" className="w-full border-accent text-accent hover:bg-accent/10 hover:text-accent" onClick={() => onAction('approve')}>
+                  <ShieldCheck className="mr-2 h-4 w-4" /> Approve Transaction
+                </Button>
+              )}
             </div>
-
-            {analysis?.recommended_action === 'flag' && (
-              <Button variant="destructive" className="w-full" onClick={() => onAction('flag')}>
-                <Flag className="mr-2 h-4 w-4" /> Flag as Fraud
-              </Button>
-            )}
-            {analysis?.recommended_action === 'approve' && (
-              <Button variant="outline" className="w-full border-accent text-accent hover:bg-accent/10 hover:text-accent" onClick={() => onAction('approve')}>
-                <ShieldCheck className="mr-2 h-4 w-4" /> Approve Transaction
-              </Button>
-            )}
         </div>
       </CardContent>
     </Card>
@@ -276,3 +271,5 @@ const TransactionDetails = ({ transaction, onAction }: TransactionDetailsProps) 
 };
 
 export default TransactionDetails;
+
+    
