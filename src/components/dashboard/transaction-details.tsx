@@ -1,0 +1,179 @@
+"use client";
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import type { Transaction, SimilarTransaction } from "@/lib/types";
+import { AlertTriangle, ShieldCheck, FileJson, AlertCircle } from "lucide-react";
+import { format } from "date-fns";
+
+interface TransactionDetailsProps {
+  transaction: Transaction | null;
+  onAction: (action: 'flag' | 'approve') => void;
+}
+
+const RiskGauge = ({ score }: { score: number }) => {
+  const percentage = score * 100;
+  const color = percentage > 80 ? 'hsl(var(--destructive))' : percentage > 50 ? '#f59e0b' : 'hsl(var(--accent))';
+  const radius = 50;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (percentage / 100) * circumference;
+
+  return (
+    <div className="relative w-40 h-40">
+      <svg className="w-full h-full" viewBox="0 0 120 120">
+        <circle
+          className="text-secondary"
+          strokeWidth="10"
+          stroke="currentColor"
+          fill="transparent"
+          r={radius}
+          cx="60"
+          cy="60"
+        />
+        <circle
+          strokeWidth="10"
+          strokeDasharray={circumference}
+          strokeDashoffset={strokeDashoffset}
+          strokeLinecap="round"
+          stroke={color}
+          fill="transparent"
+          r={radius}
+          cx="60"
+          cy="60"
+          className="transform-gpu -rotate-90 origin-center transition-all duration-500"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-3xl font-bold" style={{ color }}>{percentage.toFixed(0)}</span>
+        <span className="text-sm text-muted-foreground">Risk Score</span>
+      </div>
+    </div>
+  );
+};
+
+
+const TransactionDetails = ({ transaction, onAction }: TransactionDetailsProps) => {
+  if (!transaction) {
+    return (
+      <Card className="h-full flex items-center justify-center">
+        <div className="text-center text-muted-foreground">
+            <p>Select a transaction to see details</p>
+        </div>
+      </Card>
+    );
+  }
+
+  const { risk_score } = transaction;
+
+  return (
+    <Card className="h-full flex flex-col">
+       <CardHeader>
+        <CardTitle>Transaction Details & Analysis</CardTitle>
+        <CardDescription>ID: {transaction.transaction_id}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-6 overflow-hidden">
+        <ScrollArea className="h-full pr-4">
+          <div className="space-y-6">
+            <Card>
+                <CardHeader>
+                    <CardTitle className="text-lg">Key Details</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                    <div className="flex justify-between"><span>User ID:</span><span className="font-mono">{transaction.user_id}</span></div>
+                    <div className="flex justify-between"><span>Amount:</span><span className="font-bold">${transaction.amount.toLocaleString()}</span></div>
+                    <div className="flex justify-between"><span>Timestamp:</span><span>{format(new Date(transaction.timestamp), 'PPpp')}</span></div>
+                    <div className="flex justify-between"><span>Location:</span><span>{transaction.location}</span></div>
+                </CardContent>
+            </Card>
+
+            <Accordion type="single" collapsible>
+              <AccordionItem value="device-info">
+                <AccordionTrigger>
+                    <div className="flex items-center gap-2">
+                        <FileJson className="w-4 h-4"/> Device Info
+                    </div>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <pre className="bg-secondary/50 p-4 rounded-md text-xs overflow-auto">
+                    {JSON.stringify(transaction.device_info, null, 2)}
+                  </pre>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+            
+            <Card>
+                <CardHeader>
+                    <CardTitle className="text-lg">Similar Transactions (Vector Search)</CardTitle>
+                </CardHeader>
+                 <CardContent>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Transaction ID</TableHead>
+                                <TableHead>Fraud</TableHead>
+                                <TableHead className="text-right">Score</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {transaction.similar_transactions.map((st: SimilarTransaction) => (
+                                <TableRow key={st.transaction_id}>
+                                    <TableCell className="font-mono text-xs">...{st.transaction_id.slice(-6)}</TableCell>
+                                    <TableCell>
+                                        {st.is_fraudulent && <AlertCircle className="w-4 h-4 text-destructive"/>}
+                                    </TableCell>
+                                    <TableCell className="text-right font-mono text-xs">{st.similarity_score.toFixed(4)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </Card>
+          </div>
+        </ScrollArea>
+        <div className="flex flex-col items-center justify-center gap-6 p-6 bg-secondary/30 rounded-lg">
+            <RiskGauge score={risk_score} />
+            {risk_score > 0.8 && (
+                <Badge variant="destructive" className="text-base p-2 px-4 flex items-center gap-2"><AlertTriangle/> Potential Fraudulent Activity Detected!</Badge>
+            )}
+             {risk_score > 0.5 && risk_score <= 0.8 && (
+                <Badge variant="secondary" className="text-base p-2 px-4 flex items-center gap-2"><AlertTriangle className="text-yellow-500"/> Medium Risk</Badge>
+            )}
+             {risk_score <= 0.5 && (
+                <Badge className="bg-accent/20 text-accent-foreground text-base p-2 px-4 flex items-center gap-2 hover:bg-accent/30"><ShieldCheck className="text-accent" /> Low Risk</Badge>
+            )}
+            
+            {risk_score > 0.5 && (
+                <div className="flex gap-4 w-full">
+                    <Button variant="destructive" className="flex-1" onClick={() => onAction('flag')}>Flag as Fraud</Button>
+                    <Button variant="outline" className="flex-1 border-accent text-accent hover:bg-accent/10 hover:text-accent" onClick={() => onAction('approve')}>Approve Transaction</Button>
+                </div>
+            )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
+
+export default TransactionDetails;
