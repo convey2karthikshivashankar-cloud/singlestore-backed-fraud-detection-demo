@@ -26,7 +26,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { Transaction, SimilarTransaction } from "@/lib/types";
-import { AlertTriangle, ShieldCheck, FileJson, AlertCircle, Bot, Sparkles } from "lucide-react";
+import { AlertTriangle, ShieldCheck, FileJson, AlertCircle, Bot, Sparkles, CheckCircle, ShieldAlert, Flag } from "lucide-react";
 import { format } from "date-fns";
 import { analyzeTransaction, AnalyzeTransactionOutput } from '@/ai/flows/analyze-transaction-flow';
 import { Skeleton } from '../ui/skeleton';
@@ -73,6 +73,37 @@ const RiskGauge = ({ score }: { score: number }) => {
         <span className="text-sm text-muted-foreground">Risk Score</span>
       </div>
     </div>
+  );
+};
+
+const ActionBadge = ({ action }: { action: AnalyzeTransactionOutput['recommended_action'] }) => {
+  const badgeMap = {
+    approve: {
+      variant: "default",
+      className: "bg-accent/20 text-accent-foreground hover:bg-accent/30",
+      icon: <CheckCircle className="text-accent" />,
+      text: "Recommended: Approve"
+    },
+    flag: {
+      variant: "destructive",
+      className: "text-base",
+      icon: <ShieldAlert />,
+      text: "Recommended: Flag"
+    },
+    review: {
+      variant: "secondary",
+      className: "text-base",
+      icon: <AlertTriangle className="text-yellow-500" />,
+      text: "Recommended: Review"
+    },
+  };
+
+  const { variant, className, icon, text } = badgeMap[action] || badgeMap.review;
+
+  return (
+    <Badge variant={variant as any} className={`${className} p-2 px-4 flex items-center gap-2`}>
+      {icon} {text}
+    </Badge>
   );
 };
 
@@ -200,16 +231,22 @@ const TransactionDetails = ({ transaction, onAction }: TransactionDetailsProps) 
         </ScrollArea>
         <div className="flex flex-col items-center justify-center gap-6 p-6 bg-secondary/30 rounded-lg">
             <RiskGauge score={risk_score} />
-            {risk_score > 0.8 && (
-                <Badge variant="destructive" className="text-base p-2 px-4 flex items-center gap-2"><AlertTriangle/> Potential Fraudulent Activity Detected!</Badge>
+            {analysis ? (
+              <ActionBadge action={analysis.recommended_action} />
+            ) : (
+              <>
+                {risk_score > 0.8 && (
+                    <Badge variant="destructive" className="text-base p-2 px-4 flex items-center gap-2"><AlertTriangle/> Potential Fraud Detected</Badge>
+                )}
+                 {risk_score > 0.5 && risk_score <= 0.8 && (
+                    <Badge variant="secondary" className="text-base p-2 px-4 flex items-center gap-2"><AlertTriangle className="text-yellow-500"/> Medium Risk</Badge>
+                )}
+                 {risk_score <= 0.5 && (
+                    <Badge className="bg-accent/20 text-accent-foreground text-base p-2 px-4 flex items-center gap-2 hover:bg-accent/30"><ShieldCheck className="text-accent" /> Low Risk</Badge>
+                )}
+              </>
             )}
-             {risk_score > 0.5 && risk_score <= 0.8 && (
-                <Badge variant="secondary" className="text-base p-2 px-4 flex items-center gap-2"><AlertTriangle className="text-yellow-500"/> Medium Risk</Badge>
-            )}
-             {risk_score <= 0.5 && (
-                <Badge className="bg-accent/20 text-accent-foreground text-base p-2 px-4 flex items-center gap-2 hover:bg-accent/30"><ShieldCheck className="text-accent" /> Low Risk</Badge>
-            )}
-            
+
             <div className="flex gap-4 w-full">
               <Button 
                 variant="outline" 
@@ -222,11 +259,15 @@ const TransactionDetails = ({ transaction, onAction }: TransactionDetailsProps) 
               </Button>
             </div>
 
-            {risk_score > 0.5 && (
-                <div className="flex gap-4 w-full">
-                    <Button variant="destructive" className="flex-1" onClick={() => onAction('flag')}>Flag as Fraud</Button>
-                    <Button variant="outline" className="flex-1 border-accent text-accent hover:bg-accent/10 hover:text-accent" onClick={() => onAction('approve')}>Approve Transaction</Button>
-                </div>
+            {analysis?.recommended_action === 'flag' && (
+              <Button variant="destructive" className="w-full" onClick={() => onAction('flag')}>
+                <Flag className="mr-2 h-4 w-4" /> Flag as Fraud
+              </Button>
+            )}
+            {analysis?.recommended_action === 'approve' && (
+              <Button variant="outline" className="w-full border-accent text-accent hover:bg-accent/10 hover:text-accent" onClick={() => onAction('approve')}>
+                <ShieldCheck className="mr-2 h-4 w-4" /> Approve Transaction
+              </Button>
             )}
         </div>
       </CardContent>
